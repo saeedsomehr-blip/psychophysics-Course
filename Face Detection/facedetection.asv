@@ -1,0 +1,166 @@
+clc,clear
+
+%Adding faces and non faces to the path
+
+pathfaces=[cd,'\faces'];
+addpath(pathfaces)
+faces=dir(pathfaces);
+faces=faces(3:end);
+
+pathobjects=[cd,'\objects'];
+addpath(pathobjects)
+objects=dir(pathobjects);
+objects=objects(3:end);
+
+%creating the variables so the code runs smoother
+
+N=length(faces);
+Faces = cell(1, N);
+Objects = cell(1, N);
+BWfaces = cell(1, N);
+BWobjects = cell(1, N);
+
+noiselevels = [0, 0.2, 0.5, 0.8, 1];
+NN=length(noiselevels);
+noisyfaces = cell(1, N * NN);
+noisyobjects = cell(1, N * NN);
+
+%preparing the pictures as requested
+
+for i = 1:N
+    Faces{i} = imread([pathfaces, '\', faces(i).name]);
+    Objects{i} = imread([pathobjects, '\', objects(i).name]);
+    BWfaces{i}=rgb2gray(Faces{i});
+    BWobjects{i}=rgb2gray(Objects{i});
+end
+
+k= 1;
+for i = 1:N
+    for n=1:NN
+        noisyfaces{k} = imnoise(BWfaces{i}, 'salt & pepper', noiselevels(n));
+        noisyobjects{k} = imnoise(BWobjects{i}, 'salt & pepper', noiselevels(n));
+        k=k+1;
+    end
+end 
+
+%creating some more variables 
+
+nTrial=(N * NN * 2);
+finalfaces = cell (1, length(noisyfaces));
+finalobjects = cell (1, length(noisyobjects));
+
+signalface=[100,80,50,20,0];
+signalnonface=signalface*(-1);
+
+FaceOrNot = nan(1, nTrial);
+VisualSignals = nan(1, nTrial);
+
+reactiontime=nan(1,nTrial);
+accuracy=nan(1,nTrial);
+
+Color= [170, 215, 255];
+
+%singnals for faces
+k = 1;
+for i = 1:N
+    for j = 1:length(noiselevels)
+        FaceOrNot(k) = 1; % 1 means face
+        VisualSignals(k) = signalface(j);
+        k = k + 1;
+    end
+end
+
+%singnals for non-faces
+
+for i = 1:N
+    for j = 1:length(noiselevels)
+        FaceOrNot(k) = 0; % 0 means Object
+        VisualSignals(k) = signalnonface(j);
+        k = k + 1;
+    end
+end
+
+
+%now entering psychtoolbox
+commandwindow;
+Screen('Preference', 'SkipSyncTests', 1);
+[wPtr, rect] = Screen('OpenWindow', max(Screen('Screens')), [255 255 255],[0 0 1500 1000]);
+
+W=rect(3);
+H=rect(4);
+
+side=0.4*W;
+
+r=W/20;
+rightCir=[0.85*W-r,H/2-r,0.85*W+r,H/2+r];
+leftCir =[0.15*W-r,H/2-r,0.15*W+r,H/2+r];
+rightText=[(rightCir(1)+rightCir(3))/2,(rightCir(2)+rightCir(4))/2];
+leftText =[(leftCir(1)+leftCir(3))/2,(leftCir(2)+leftCir(4))/2];
+%%chera vasat nemiotan? baadan fekr kon va checkesh kon
+
+    for i=1:length(finalfaces)
+    finalfaces{i}=imresize(noisyfaces{i},[side,side]);
+    finalobjects{i}=imresize(noisyobjects{i},[side,side]);
+    end
+
+%creating the final variables 
+
+allpics= [finalfaces,finalobjects];
+order = randperm(length(allpics));
+Allpics = allpics(order);
+FaceOrNot = FaceOrNot(order);
+VisualSignals = VisualSignals(order);
+
+for i= 1:length(Allpics)
+    % Fixation Cross 
+    DrawFormattedText(wPtr, '+', 'center', 'center', [0 0 0]); %sorry for using +, couldn't remember the diameters of the cross
+    Screen('Flip',wPtr);
+    WaitSecs(0.5);
+
+    % Stimulus 
+    texture=Screen('MakeTexture',wPtr,Allpics{i});
+    Screen('DrawTexture',wPtr,texture);
+    Screen('FillOval',wPtr,Color,leftCir);
+    Screen('FillOval',wPtr,Color,rightCir);
+    Screen('TextSize', wPtr, 100);
+    DrawFormattedText(wPtr, 'F', rightText(1), rightText(2), [0 0 0]);
+    DrawFormattedText(wPtr, 'N', leftText(1), leftText(2), [0 0 0]);
+ 
+    WaitSecs(0.5);
+    Screen('Flip',wPtr);
+
+    %Resposne collcetion
+
+     tStart = GetSecs;
+    keypressed = false;
+
+    while GetSecs - tStart < 0.5
+        [pressed, ~, keycode] = KbCheck;
+        if pressed
+            if keycode(KbName('Right'))
+                reactiontime(i) = GetSecs - tStart;
+                accuracy(i) = FaceOrNot(i) == 1; % face
+                keypressed = true;
+                break;
+            elseif keycode(KbName('Left'))
+                reactiontime(i) = GetSecs - tStart;
+                accuracy(i) = FaceOrNot(i) == 0; % non-face
+                keypressed = true;
+                break;
+            end
+        end
+    end
+
+   %try to write this part with ristrcitkeys
+   
+    if ~keypressed
+        reactiontime(i) = NaN;
+        accuracy(i) = NaN;
+    end
+  
+       
+
+end
+ 
+
+sca
